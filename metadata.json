@@ -1,0 +1,6 @@
+{
+  "name": "BlinkQR",
+  "description": "Instant peer-to-peer WebRTC chat opened directly by scanning a QR code, with optional PWA install for local history.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

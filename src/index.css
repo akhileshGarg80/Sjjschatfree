@@ -1,0 +1,180 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  color-scheme: light;
+  --app-font-body: var(--font-sans);
+  --app-bg: #f7f8fa;
+  --app-surface: #ffffff;
+  --app-surface-2: #eef1f6;
+  --app-header: rgba(255, 255, 255, 0.92);
+  --app-border: rgba(15, 23, 42, 0.11);
+  --app-text: #11131a;
+  --app-text-muted: #52596b;
+  --app-bubble-me: #ede7ff;
+  --app-bubble-me-border: rgba(124, 58, 237, 0.25);
+  --app-bubble-peer: #ffffff;
+  --app-bubble-peer-border: rgba(15, 23, 42, 0.1);
+}
+
+.dark {
+  color-scheme: dark;
+  --app-bg: #07070a;
+  --app-surface: #0f0f16;
+  --app-surface-2: #161622;
+  --app-header: rgba(10, 10, 15, 0.92);
+  --app-border: rgba(255, 255, 255, 0.11);
+  --app-text: #f4f4f6;
+  --app-text-muted: #9ca3af;
+  --app-bubble-me: #1f182b;
+  --app-bubble-me-border: rgba(167, 139, 250, 0.22);
+  --app-bubble-peer: #14141a;
+  --app-bubble-peer-border: rgba(255, 255, 255, 0.09);
+}
+
+/* Light mode background palettes */
+html:not(.dark)[data-bg="twilight"] {
+  --app-bg: #eef0ff;
+  --app-surface: #f8f9ff;
+  --app-surface-2: #e3e6fb;
+  --app-header: rgba(238, 240, 255, 0.92);
+  --app-bubble-me: #e2d9ff;
+}
+html:not(.dark)[data-bg="ocean"] {
+  --app-bg: #eaf4ff;
+  --app-surface: #f6faff;
+  --app-surface-2: #dcebfa;
+  --app-header: rgba(234, 244, 255, 0.92);
+  --app-bubble-me: #d9ecff;
+}
+html:not(.dark)[data-bg="emerald"] {
+  --app-bg: #ebf8f2;
+  --app-surface: #f7fcfa;
+  --app-surface-2: #dcf0e7;
+  --app-header: rgba(235, 248, 242, 0.92);
+  --app-bubble-me: #d5f2e3;
+}
+html:not(.dark)[data-bg="rose"] {
+  --app-bg: #fdf0f5;
+  --app-surface: #fff8fa;
+  --app-surface-2: #f8e1eb;
+  --app-header: rgba(253, 240, 245, 0.92);
+  --app-bubble-me: #fae0ec;
+}
+html:not(.dark)[data-bg="amber"] {
+  --app-bg: #faf4e8;
+  --app-surface: #fffcf5;
+  --app-surface-2: #f2e8d4;
+  --app-header: rgba(250, 244, 232, 0.92);
+  --app-bubble-me: #f5e6ca;
+}
+
+/* Dark mode background palettes */
+html.dark[data-bg="twilight"] {
+  --app-bg: #0d0b1c;
+  --app-surface: #15122b;
+  --app-surface-2: #1d1938;
+  --app-header: rgba(13, 11, 28, 0.92);
+  --app-bubble-me: #281e47;
+  --app-bubble-peer: #17152e;
+}
+html.dark[data-bg="ocean"] {
+  --app-bg: #07111c;
+  --app-surface: #0d1b2b;
+  --app-surface-2: #13253a;
+  --app-header: rgba(7, 17, 28, 0.92);
+  --app-bubble-me: #132b45;
+  --app-bubble-peer: #0f1d2e;
+}
+html.dark[data-bg="emerald"] {
+  --app-bg: #07130f;
+  --app-surface: #0c1d17;
+  --app-surface-2: #122820;
+  --app-header: rgba(7, 19, 15, 0.92);
+  --app-bubble-me: #123125;
+  --app-bubble-peer: #0e2019;
+}
+html.dark[data-bg="rose"] {
+  --app-bg: #160a12;
+  --app-surface: #21101b;
+  --app-surface-2: #2b1624;
+  --app-header: rgba(22, 10, 18, 0.92);
+  --app-bubble-me: #38182d;
+  --app-bubble-peer: #22121d;
+}
+html.dark[data-bg="amber"] {
+  --app-bg: #141009;
+  --app-surface: #1e180e;
+  --app-surface-2: #282013;
+  --app-header: rgba(20, 16, 9, 0.92);
+  --app-bubble-me: #332613;
+  --app-bubble-peer: #1f1910;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--app-font-body);
+    background-color: var(--app-bg);
+    color: var(--app-text);
+    letter-spacing: 0.01em;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 180ms ease, color 180ms ease;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-user-text {
+  font-family: var(--app-font-body);
+}
+
+html[data-font="cursive"] .font-user-text,
+html[data-font="handwritten"] .font-user-text {
+  font-size: 1.12em;
+  line-height: 1.45;
+}
+
+.pb-safe {
+  padding-bottom: max(0px, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: max(0px, env(safe-area-inset-top));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.protected-media {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+}
+
+@media print {
+  .protected-media-print-hide {
+    display: none !important;
+    visibility: hidden !important;
+  }
+}
+
