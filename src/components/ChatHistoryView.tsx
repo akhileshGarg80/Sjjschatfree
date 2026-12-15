@@ -1,5 +1,6 @@
 import {
   Bell,
+  Bookmark,
   Camera,
   Download,
   Globe,
@@ -19,6 +20,7 @@ import {
   getAvatarGradient,
   getInitials,
   isRequestThread,
+  isSelfChat,
 } from '../utils/chatStorage';
 
 interface ChatHistoryViewProps {
@@ -66,25 +68,36 @@ export function ChatHistoryView({
     }
   }, [hideDeleteIcons, confirmClearAll]);
 
-  const { mainThreads, requestThreads, mainUnread, requestUnread } = useMemo(() => {
+  const { mainThreads, requestThreads, mainUnread, requestUnread, hasPeerThreads } = useMemo(() => {
     const main: ChatThread[] = [];
     const reqs: ChatThread[] = [];
+    let selfThread: ChatThread | null = null;
     let mUnread = 0;
     let rUnread = 0;
+    let peerCount = 0;
     for (const t of threads) {
-      if (isRequestThread(t)) {
-        reqs.push(t);
-        rUnread += t.unread;
+      if (isSelfChat(t.peerId)) {
+        selfThread = t;
       } else {
-        main.push(t);
-        mUnread += t.unread;
+        peerCount += 1;
+        if (isRequestThread(t)) {
+          reqs.push(t);
+          rUnread += t.unread;
+        } else {
+          main.push(t);
+          mUnread += t.unread;
+        }
       }
+    }
+    if (selfThread) {
+      main.unshift(selfThread);
     }
     return {
       mainThreads: main,
       requestThreads: reqs,
       mainUnread: mUnread,
       requestUnread: rUnread,
+      hasPeerThreads: peerCount > 0,
     };
   }, [threads]);
 
@@ -131,6 +144,13 @@ export function ChatHistoryView({
   const renderLastPreview = (thread: ChatThread, isOnline: boolean) => {
     const last = thread.messages[thread.messages.length - 1];
     if (!last) {
+      if (isSelfChat(thread.peerId)) {
+        return (
+          <span className="font-user-text truncate">
+            Notes, lists & photos
+          </span>
+        );
+      }
       return (
         <span className="font-user-text truncate">
           {isOnline ? 'Online · Tap to chat' : 'Offline · Messages queue for delivery'}
@@ -220,7 +240,7 @@ export function ChatHistoryView({
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
           ) : (
-            threads.length > 0 &&
+            hasPeerThreads &&
             !confirmClearAll && (
               <button
                 type="button"
@@ -396,12 +416,13 @@ export function ChatHistoryView({
           ) : (
             <ul className="space-y-1">
               {filteredThreads.map((thread) => {
+                const selfRow = isSelfChat(thread.peerId);
                 const isSelected = selectedPeerId === thread.peerId;
                 const isConnected = connectionStates[thread.peerId] === 'connected';
                 const dirOnline = Boolean(
                   thread.peerUsername && directory[thread.peerUsername]?.online
                 );
-                const isOnline = isConnected || dirOnline;
+                const isOnline = selfRow || isConnected || dirOnline;
 
                 return (
                   <li key={thread.peerId} className="group relative flex items-center">
@@ -424,17 +445,27 @@ export function ChatHistoryView({
                     >
                       <div className="relative shrink-0">
                         <div
-                          className={`flex h-10 w-10 items-center justify-center rounded-full border border-black/10 bg-gradient-to-br text-xs font-semibold text-white dark:border-white/10 ${getAvatarGradient(
-                            thread.peerId
-                          )}`}
+                          className={`flex h-10 w-10 items-center justify-center rounded-full border border-black/10 bg-gradient-to-br text-xs font-semibold text-white dark:border-white/10 ${
+                            selfRow
+                              ? 'from-violet-600 via-fuchsia-600 to-amber-500'
+                              : getAvatarGradient(thread.peerId)
+                          }`}
                         >
-                          {getInitials(thread.peerName)}
+                          {selfRow ? (
+                            <Bookmark className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            getInitials(thread.peerName)
+                          )}
                         </div>
                         <span
-                          aria-label={isOnline ? 'Online' : 'Offline'}
+                          aria-label={selfRow ? 'Always saved' : isOnline ? 'Online' : 'Offline'}
                           style={{ borderColor: 'var(--app-surface)' }}
                           className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 ${
-                            isOnline ? 'bg-emerald-400' : 'bg-zinc-400 dark:bg-zinc-500'
+                            selfRow
+                              ? 'bg-violet-400'
+                              : isOnline
+                                ? 'bg-emerald-400'
+                                : 'bg-zinc-400 dark:bg-zinc-500'
                           }`}
                         />
                       </div>
@@ -445,7 +476,7 @@ export function ChatHistoryView({
                             <span className="truncate text-[13px] font-semibold text-[var(--app-text)]">
                               {thread.peerName}
                             </span>
-                            {isThreadNotifOn?.(thread) && (
+                            {!selfRow && isThreadNotifOn?.(thread) && (
                               <Bell
                                 className="h-3 w-3 shrink-0 text-emerald-500 dark:text-emerald-400"
                                 aria-label="Notifications on"
@@ -453,7 +484,7 @@ export function ChatHistoryView({
                             )}
                           </div>
                           <span className="shrink-0 text-[10px] tabular-nums text-[var(--app-text-muted)]">
-                            {formatThreadTime(thread.updatedAt)}
+                            {thread.messages.length > 0 ? formatThreadTime(thread.updatedAt) : selfRow ? 'Pinned' : formatThreadTime(thread.updatedAt)}
                           </span>
                         </div>
 
@@ -474,7 +505,7 @@ export function ChatHistoryView({
                       </div>
                     </button>
 
-                    {!hideDeleteIcons && (
+                    {!hideDeleteIcons && !selfRow && (
                       <button
                         type="button"
                         onClick={(e) => {
@@ -519,7 +550,7 @@ export function ChatHistoryView({
             <span>Delete locked</span>
           </div>
         ) : (
-          threads.length > 0 &&
+          hasPeerThreads &&
           !confirmClearAll && (
             <button
               type="button"
@@ -770,11 +801,12 @@ export function ChatHistoryView({
           className="mt-5 overflow-hidden rounded-2xl border"
         >
           {filteredThreads.map((thread, idx) => {
+            const selfRow = isSelfChat(thread.peerId);
             const isConnected = connectionStates[thread.peerId] === 'connected';
             const dirOnline = Boolean(
               thread.peerUsername && directory[thread.peerUsername]?.online
             );
-            const isOnline = isConnected || dirOnline;
+            const isOnline = selfRow || isConnected || dirOnline;
             return (
               <li
                 key={thread.peerId}
@@ -790,17 +822,27 @@ export function ChatHistoryView({
                 >
                   <div className="relative shrink-0">
                     <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-full border border-black/10 bg-gradient-to-br text-sm font-semibold text-white dark:border-white/10 ${getAvatarGradient(
-                        thread.peerId
-                      )}`}
+                      className={`flex h-11 w-11 items-center justify-center rounded-full border border-black/10 bg-gradient-to-br text-sm font-semibold text-white dark:border-white/10 ${
+                        selfRow
+                          ? 'from-violet-600 via-fuchsia-600 to-amber-500'
+                          : getAvatarGradient(thread.peerId)
+                      }`}
                     >
-                      {getInitials(thread.peerName)}
+                      {selfRow ? (
+                        <Bookmark className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        getInitials(thread.peerName)
+                      )}
                     </div>
                     <span
-                      aria-label={isOnline ? 'Online' : 'Offline'}
+                      aria-label={selfRow ? 'Always saved' : isOnline ? 'Online' : 'Offline'}
                       style={{ borderColor: 'var(--app-surface)' }}
                       className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 ${
-                        isOnline ? 'bg-emerald-400' : 'bg-zinc-400 dark:bg-zinc-500'
+                        selfRow
+                          ? 'bg-violet-400'
+                          : isOnline
+                            ? 'bg-emerald-400'
+                            : 'bg-zinc-400 dark:bg-zinc-500'
                       }`}
                     />
                   </div>
@@ -810,7 +852,7 @@ export function ChatHistoryView({
                         <span className="truncate text-[15px] font-medium text-[var(--app-text)]">
                           {thread.peerName}
                         </span>
-                        {isThreadNotifOn?.(thread) && (
+                        {!selfRow && isThreadNotifOn?.(thread) && (
                           <Bell
                             className="h-3.5 w-3.5 shrink-0 self-center text-emerald-500 dark:text-emerald-400"
                             aria-label="Notifications on"
@@ -823,7 +865,7 @@ export function ChatHistoryView({
                         )}
                       </div>
                       <span className="shrink-0 text-xs tabular-nums text-[var(--app-text-muted)]">
-                        {formatThreadTime(thread.updatedAt)}
+                        {thread.messages.length > 0 ? formatThreadTime(thread.updatedAt) : selfRow ? 'Pinned' : formatThreadTime(thread.updatedAt)}
                       </span>
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5 text-sm text-[var(--app-text-muted)]">
@@ -836,7 +878,7 @@ export function ChatHistoryView({
                     </div>
                   </div>
                 </button>
-                {!hideDeleteIcons && (
+                {!hideDeleteIcons && !selfRow && (
                   <button
                     type="button"
                     onClick={() => onDeleteThread(thread.peerId)}

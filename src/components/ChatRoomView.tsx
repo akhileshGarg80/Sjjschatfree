@@ -3,6 +3,7 @@ import {
   ArrowUp,
   Bell,
   BellOff,
+  Bookmark,
   Camera,
   Check,
   CheckCheck,
@@ -49,6 +50,7 @@ import {
   getAvatarGradient,
   getInitials,
   isRequestThread,
+  isSelfChat,
 } from '../utils/chatStorage';
 import { getLanguageByCode, isRtlLanguage } from '../utils/languages';
 import { formatCountdownRemaining, formatDurationLabel } from '../utils/mediaPrivacy';
@@ -201,12 +203,13 @@ export function ChatRoomView({
   const voiceNoticeTimerRef = useRef<number | null>(null);
   const needsLanguageRef = useRef(false);
 
+  const isSelf = isSelfChat(thread.peerId);
   const isConnected = connectionState === 'connected';
   const isConnecting = connectionState === 'connecting' || connectionState === 'idle';
   const myLangOption = getLanguageByCode(myLanguage);
   const peerLangOption = getLanguageByCode(thread.peerLang);
   const targetIsRtl = isRtlLanguage(myLanguage);
-  const needsLanguage = !myLangOption;
+  const needsLanguage = !isSelf && !myLangOption;
   needsLanguageRef.current = needsLanguage;
 
   const selectedMsg = useMemo(
@@ -912,17 +915,21 @@ export function ChatRoomView({
     }
   };
 
-  const subtitle = isTyping
-    ? 'Typing…'
-    : isConnected
-      ? peerLangOption
-        ? `Connected · ${peerLangOption.name}`
-        : isInstalled
-          ? 'Connected · Saved locally'
-          : 'Connected · Clears on exit'
-      : isConnecting
-        ? 'Connecting…'
-        : 'Offline · Queues for delivery';
+  const subtitle = isSelf
+    ? isInstalled
+      ? 'Personal notes, lists & photos · Saved locally'
+      : 'Personal workspace · Notes, lists & photos'
+    : isTyping
+      ? 'Typing…'
+      : isConnected
+        ? peerLangOption
+          ? `Connected · ${peerLangOption.name}`
+          : isInstalled
+            ? 'Connected · Saved locally'
+            : 'Connected · Clears on exit'
+        : isConnecting
+          ? 'Connecting…'
+          : 'Offline · Queues for delivery';
 
   const selectedRaw = selectedMsg ? selectedMsg.rawText || selectedMsg.text : '';
   const selectedHasDiff =
@@ -989,17 +996,23 @@ export function ChatRoomView({
             )}
 
             <div
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br text-xs font-semibold text-white ${getAvatarGradient(
-                thread.peerId
-              )} ${isGuestLocked && !embedded ? 'ml-1.5' : ''}`}
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-gradient-to-br text-xs font-semibold text-white ${
+                isSelf
+                  ? 'from-violet-600 via-fuchsia-600 to-amber-500'
+                  : getAvatarGradient(thread.peerId)
+              } ${isGuestLocked && !embedded ? 'ml-1.5' : ''}`}
             >
-              {getInitials(thread.peerName)}
+              {isSelf ? (
+                <Bookmark className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                getInitials(thread.peerName)
+              )}
             </div>
 
             <div className="min-w-0">
               <p className="flex items-center gap-1.5 truncate text-[15px] font-semibold leading-tight">
                 <span className="truncate">{thread.peerName}</span>
-                {notificationsOn && (
+                {!isSelf && notificationsOn && (
                   <Bell
                     className="h-3.5 w-3.5 shrink-0 text-emerald-500 dark:text-emerald-400"
                     aria-label="Notifications on for this chat"
@@ -1010,7 +1023,7 @@ export function ChatRoomView({
                 <span
                   aria-hidden="true"
                   className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${
-                    isConnected
+                    isSelf || isConnected
                       ? 'bg-emerald-500'
                       : isConnecting
                         ? 'bg-amber-400'
@@ -1023,7 +1036,7 @@ export function ChatRoomView({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            {myLangOption && (
+            {!isSelf && myLangOption && (
               <button
                 type="button"
                 onClick={() => setShowLangModal(true)}
@@ -1101,7 +1114,7 @@ export function ChatRoomView({
                   }}
                   className="absolute right-0 top-12 z-[60] w-56 overflow-hidden rounded-2xl border py-1.5 shadow-2xl shadow-black/40"
                 >
-                  {myLangOption && (
+                  {!isSelf && myLangOption && (
                     <button
                       type="button"
                       role="menuitem"
@@ -1116,57 +1129,61 @@ export function ChatRoomView({
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      void onToggleNotifications();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2.5 px-4 text-left text-sm hover:bg-black/5 dark:hover:bg-white/[0.06]"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      {notificationsOn ? (
-                        <Bell className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                      ) : (
-                        <BellOff className="h-4 w-4 text-[var(--app-text-muted)]" aria-hidden="true" />
-                      )}
-                      Notifications
-                    </span>
-                    <span
-                      className={`text-xs font-medium ${
-                        notificationsOn
-                          ? 'text-emerald-600 dark:text-emerald-300'
-                          : 'text-[var(--app-text-muted)]'
-                      }`}
+                  {!isSelf && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        void onToggleNotifications();
+                      }}
+                      className="flex min-h-[44px] w-full items-center justify-between gap-2.5 px-4 text-left text-sm hover:bg-black/5 dark:hover:bg-white/[0.06]"
                     >
-                      {notificationsOn ? 'On' : 'Off'}
-                    </span>
-                  </button>
+                      <span className="flex items-center gap-2.5">
+                        {notificationsOn ? (
+                          <Bell className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                        ) : (
+                          <BellOff className="h-4 w-4 text-[var(--app-text-muted)]" aria-hidden="true" />
+                        )}
+                        Notifications
+                      </span>
+                      <span
+                        className={`text-xs font-medium ${
+                          notificationsOn
+                            ? 'text-emerald-600 dark:text-emerald-300'
+                            : 'text-[var(--app-text-muted)]'
+                        }`}
+                      >
+                        {notificationsOn ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      onToggleAutoSaveImages(!autoSaveImages);
-                      setMenuOpen(false);
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2.5 px-4 text-left text-sm hover:bg-black/5 dark:hover:bg-white/[0.06]"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Download className="h-4 w-4 text-[var(--app-text-muted)]" aria-hidden="true" />
-                      Auto-save gallery
-                    </span>
-                    <span
-                      className={`text-xs font-medium ${
-                        autoSaveImages
-                          ? 'text-teal-600 dark:text-teal-300'
-                          : 'text-[var(--app-text-muted)]'
-                      }`}
+                  {!isSelf && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onToggleAutoSaveImages(!autoSaveImages);
+                        setMenuOpen(false);
+                      }}
+                      className="flex min-h-[44px] w-full items-center justify-between gap-2.5 px-4 text-left text-sm hover:bg-black/5 dark:hover:bg-white/[0.06]"
                     >
-                      {autoSaveImages ? 'On' : 'Off'}
-                    </span>
-                  </button>
+                      <span className="flex items-center gap-2.5">
+                        <Download className="h-4 w-4 text-[var(--app-text-muted)]" aria-hidden="true" />
+                        Auto-save gallery
+                      </span>
+                      <span
+                        className={`text-xs font-medium ${
+                          autoSaveImages
+                            ? 'text-teal-600 dark:text-teal-300'
+                            : 'text-[var(--app-text-muted)]'
+                        }`}
+                      >
+                        {autoSaveImages ? 'On' : 'Off'}
+                      </span>
+                    </button>
+                  )}
 
                   {onToggleHideDelete && (
                     <button
@@ -1201,7 +1218,7 @@ export function ChatRoomView({
                     </button>
                   )}
 
-                  {!isConnected && (
+                  {!isSelf && !isConnected && (
                     <button
                       type="button"
                       role="menuitem"
@@ -1246,7 +1263,7 @@ export function ChatRoomView({
                     </button>
                   )}
 
-                  {!hideDeleteIcons && (
+                  {!isSelf && !hideDeleteIcons && (
                     <button
                       type="button"
                       role="menuitem"
@@ -1314,19 +1331,23 @@ export function ChatRoomView({
             {thread.messages.length === 0 ? (
               <div className="my-auto py-12 text-center">
                 <p className="text-sm font-medium">
-                  {isConnected
-                    ? `Connected directly with ${thread.peerName}`
-                    : isConnecting
-                      ? `Connecting to ${thread.peerName}…`
-                      : `${thread.peerName} is offline`}
+                  {isSelf
+                    ? 'Your personal Self Chat'
+                    : isConnected
+                      ? `Connected directly with ${thread.peerName}`
+                      : isConnecting
+                        ? `Connecting to ${thread.peerName}…`
+                        : `${thread.peerName} is offline`}
                 </p>
                 <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-[var(--app-text-muted)]">
-                  {!isConnected && !isConnecting
-                    ? `Send messages or photos now—they’ll deliver automatically as soon as ${thread.peerName} comes online.`
-                    : errorHint ||
-                      `Type in any language—every message you send or receive will appear here in ${myLangOption.name}.`}
+                  {isSelf
+                    ? 'Save notes, tickable checklists, and photos for yourself — always here and easy to access.'
+                    : !isConnected && !isConnecting
+                      ? `Send messages or photos now—they’ll deliver automatically as soon as ${thread.peerName} comes online.`
+                      : errorHint ||
+                        `Type in any language—every message you send or receive will appear here in ${myLangOption?.name || 'your language'}.`}
                 </p>
-                {(slowConnect || connectionState === 'disconnected' || connectionState === 'error') && (
+                {!isSelf && (slowConnect || connectionState === 'disconnected' || connectionState === 'error') && (
                   <button
                     type="button"
                     onClick={onReconnect}
@@ -1344,9 +1365,11 @@ export function ChatRoomView({
             ) : (
               <>
                 <p className="mb-4 text-center text-xs text-[var(--app-text-muted)]">
-                  Showing chat in {myLangOption.name} ·{' '}
-                  {isInstalled ? 'Saved on this device' : 'Disappears on exit'} · Tap a message for
-                  options
+                  {isSelf
+                    ? `Self Chat · Personal notes, lists & photos · ${isInstalled ? 'Saved on this device' : 'Active session'}`
+                    : `Showing chat in ${myLangOption?.name || 'English'} · ${
+                        isInstalled ? 'Saved on this device' : 'Disappears on exit'
+                      } · Tap a message for options`}
                 </p>
 
                 {thread.messages.map((msg) => {
@@ -1397,15 +1420,25 @@ export function ChatRoomView({
                     return (
                       <div
                         key={msg.id}
-                        className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
+                        className={`flex ${isSelf ? 'justify-center' : mine ? 'justify-end' : 'justify-start'}`}
                       >
                         <div
                           style={{
-                            backgroundColor: mine ? 'var(--app-bubble-me)' : 'var(--app-bubble-peer)',
-                            borderColor: mine ? 'var(--app-bubble-me-border)' : 'var(--app-bubble-peer-border)',
+                            backgroundColor: isSelf
+                              ? 'var(--app-surface)'
+                              : mine
+                                ? 'var(--app-bubble-me)'
+                                : 'var(--app-bubble-peer)',
+                            borderColor: isSelf
+                              ? 'var(--app-border)'
+                              : mine
+                                ? 'var(--app-bubble-me-border)'
+                                : 'var(--app-bubble-peer-border)',
                           }}
-                          className={`group w-[72%] max-w-[276px] overflow-hidden rounded-2xl border sm:max-w-[300px] ${
-                            mine ? 'rounded-br-md' : 'rounded-bl-md'
+                          className={`group overflow-hidden rounded-2xl border ${
+                            isSelf
+                              ? 'w-full max-w-2xl'
+                              : `w-[72%] max-w-[276px] sm:max-w-[300px] ${mine ? 'rounded-br-md' : 'rounded-bl-md'}`
                           } ${isSelected ? 'ring-2 ring-violet-400/60 ring-offset-2' : ''}`}
                         >
                           <button
@@ -1417,8 +1450,14 @@ export function ChatRoomView({
                             onContextMenu={(e) => {
                               if (isProtectedPhoto || isPeerHidden) e.preventDefault();
                             }}
-                            style={{ aspectRatio, backgroundColor: 'var(--app-surface-2)' }}
-                            className="relative block max-h-[290px] w-full overflow-hidden text-left focus-visible:outline-none"
+                            style={
+                              isSelf
+                                ? { backgroundColor: 'var(--app-surface-2)' }
+                                : { aspectRatio, backgroundColor: 'var(--app-surface-2)' }
+                            }
+                            className={`relative block w-full overflow-hidden text-left focus-visible:outline-none ${
+                              isSelf ? 'h-44 sm:h-52' : 'max-h-[290px]'
+                            }`}
                           >
                             {imgSrc ? (
                               <img
@@ -1585,22 +1624,31 @@ export function ChatRoomView({
                     const totalCount = listItems.length;
                     const progressPct =
                       totalCount > 0 ? Math.round((checkedCount / totalCount) * 100) : 0;
+                    const canToggleList = isSelf || !mine;
 
                     return (
                       <div
                         key={msg.id}
-                        className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
+                        className={`flex ${isSelf ? 'justify-center' : mine ? 'justify-end' : 'justify-start'}`}
                       >
                         <div
                           style={{
-                            backgroundColor: mine ? 'var(--app-bubble-me)' : 'var(--app-bubble-peer)',
-                            borderColor: mine
-                              ? 'var(--app-bubble-me-border)'
-                              : 'var(--app-bubble-peer-border)',
+                            backgroundColor: isSelf
+                              ? 'var(--app-surface)'
+                              : mine
+                                ? 'var(--app-bubble-me)'
+                                : 'var(--app-bubble-peer)',
+                            borderColor: isSelf
+                              ? 'var(--app-border)'
+                              : mine
+                                ? 'var(--app-bubble-me-border)'
+                                : 'var(--app-bubble-peer-border)',
                             color: 'var(--app-text)',
                           }}
-                          className={`w-[86%] max-w-[330px] overflow-hidden rounded-2xl border sm:max-w-[350px] ${
-                            mine ? 'rounded-br-md' : 'rounded-bl-md'
+                          className={`overflow-hidden rounded-2xl border ${
+                            isSelf
+                              ? 'w-full max-w-2xl'
+                              : `w-[86%] max-w-[330px] sm:max-w-[350px] ${mine ? 'rounded-br-md' : 'rounded-bl-md'}`
                           } ${isSelected ? 'ring-2 ring-violet-400/60 ring-offset-2' : ''}`}
                         >
                           {/* Checklist Card Header */}
@@ -1614,7 +1662,7 @@ export function ChatRoomView({
                               </span>
                               <div className="min-w-0">
                                 <p className="font-user-text truncate text-sm font-semibold leading-tight">
-                                  {msg.listTitle || 'Shared list'}
+                                  {msg.listTitle || (isSelf ? 'Personal list' : 'Shared list')}
                                 </p>
                                 <p className="text-[11px] tabular-nums text-[var(--app-text-muted)]">
                                   {checkedCount} of {totalCount} ticked
@@ -1643,7 +1691,7 @@ export function ChatRoomView({
                             />
                           </div>
 
-                          {/* Interactive Tick / Untick Items */}
+                          {/* Checklist Items (interactive in Self Chat or when received from peer; read-only progress when sent by you) */}
                           <div className="divide-y divide-black/5 dark:divide-white/[0.06]">
                             {listItems.map((item) => (
                               <button
@@ -1651,11 +1699,17 @@ export function ChatRoomView({
                                 type="button"
                                 role="checkbox"
                                 aria-checked={item.checked}
+                                disabled={!canToggleList}
                                 onClick={(e) => {
                                   e.stopPropagation();
+                                  if (!canToggleList) return;
                                   onToggleListItem(msg.id, item.id);
                                 }}
-                                className="flex min-h-[42px] w-full items-start gap-2.5 px-3.5 py-2 text-left transition-colors hover:bg-black/[0.03] active:bg-black/[0.06] dark:hover:bg-white/[0.04] dark:active:bg-white/[0.07]"
+                                className={`flex min-h-[42px] w-full items-start gap-2.5 px-3.5 py-2 text-left transition-colors ${
+                                  canToggleList
+                                    ? 'cursor-pointer hover:bg-black/[0.03] active:bg-black/[0.06] dark:hover:bg-white/[0.04] dark:active:bg-white/[0.07]'
+                                    : 'cursor-default opacity-95'
+                                }`}
                               >
                                 <span
                                   className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
@@ -1681,21 +1735,28 @@ export function ChatRoomView({
                             ))}
                           </div>
 
-                          {/* Footer Timestamp & Delivery */}
+                          {/* Footer Timestamp & Progress Hint */}
                           <div
                             style={{ borderColor: 'var(--app-border)' }}
                             className="flex items-center justify-between gap-2 border-t px-3.5 py-1.5 text-[11px] tabular-nums text-[var(--app-text-muted)]"
                           >
-                            <span>Tap item to tick or untick</span>
+                            <span className="inline-flex items-center gap-1">
+                              {!canToggleList && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                              <span>
+                                {canToggleList
+                                  ? 'Tap item to tick or untick'
+                                  : 'Recipient ticks · View progress'}
+                              </span>
+                            </span>
                             <span className="flex items-center gap-1.5">
                               <span>{formatMessageTime(msg.ts)}</span>
-                              {mine && msg.status === 'sending' && (
+                              {!isSelf && mine && msg.status === 'sending' && (
                                 <Clock className="h-3 w-3" aria-label="Sending" />
                               )}
-                              {mine && msg.status === 'sent' && (
+                              {!isSelf && mine && msg.status === 'sent' && (
                                 <Check className="h-3.5 w-3.5" aria-label="Sent" />
                               )}
-                              {mine && msg.status === 'delivered' && (
+                              {!isSelf && mine && msg.status === 'delivered' && (
                                 <CheckCheck
                                   className="h-3.5 w-3.5 text-teal-500 dark:text-teal-300"
                                   aria-label="Delivered"
@@ -1716,7 +1777,7 @@ export function ChatRoomView({
                   return (
                     <div
                       key={msg.id}
-                      className={`flex ${mine ? 'justify-end' : 'justify-start'}`}
+                      className={`flex ${isSelf ? 'justify-center' : mine ? 'justify-end' : 'justify-start'}`}
                     >
                       <button
                         type="button"
@@ -1725,12 +1786,22 @@ export function ChatRoomView({
                           setSelectedMsgId(isSelected ? null : msg.id);
                         }}
                         style={{
-                          backgroundColor: mine ? 'var(--app-bubble-me)' : 'var(--app-bubble-peer)',
-                          borderColor: mine ? 'var(--app-bubble-me-border)' : 'var(--app-bubble-peer-border)',
+                          backgroundColor: isSelf
+                            ? 'var(--app-surface)'
+                            : mine
+                              ? 'var(--app-bubble-me)'
+                              : 'var(--app-bubble-peer)',
+                          borderColor: isSelf
+                            ? 'var(--app-border)'
+                            : mine
+                              ? 'var(--app-bubble-me-border)'
+                              : 'var(--app-bubble-peer-border)',
                           color: 'var(--app-text)',
                         }}
-                        className={`group max-w-[82%] rounded-2xl border px-4 py-2.5 text-left text-[15px] leading-relaxed transition-transform active:scale-[0.99] sm:max-w-[70%] ${
-                          mine ? 'rounded-br-md' : 'rounded-bl-md'
+                        className={`group rounded-2xl border px-4 py-2.5 text-left text-[15px] leading-relaxed transition-transform active:scale-[0.99] ${
+                          isSelf
+                            ? 'w-full max-w-2xl py-3'
+                            : `max-w-[82%] sm:max-w-[70%] ${mine ? 'rounded-br-md' : 'rounded-bl-md'}`
                         } ${isSelected ? 'ring-2 ring-violet-400/60 ring-offset-2' : ''}`}
                       >
                         <span
@@ -1747,13 +1818,13 @@ export function ChatRoomView({
                             <span>Original</span>
                           )}
                           <span>{formatMessageTime(msg.ts)}</span>
-                          {mine && msg.status === 'sending' && (
+                          {!isSelf && mine && msg.status === 'sending' && (
                             <Clock className="h-3 w-3" aria-label="Sending" />
                           )}
-                          {mine && msg.status === 'sent' && (
+                          {!isSelf && mine && msg.status === 'sent' && (
                             <Check className="h-3.5 w-3.5" aria-label="Sent" />
                           )}
-                          {mine && msg.status === 'delivered' && (
+                          {!isSelf && mine && msg.status === 'delivered' && (
                             <CheckCheck className="h-3.5 w-3.5 text-teal-500 dark:text-teal-300" aria-label="Delivered" />
                           )}
                         </span>
@@ -1918,7 +1989,7 @@ export function ChatRoomView({
                 </button>
               )}
 
-              {!hideDeleteIcons && selectedMsg.sender === 'me' && isConnected && (
+              {!hideDeleteIcons && !isSelf && selectedMsg.sender === 'me' && isConnected && (
                 <button
                   type="button"
                   onClick={() => {
@@ -2010,7 +2081,9 @@ export function ChatRoomView({
                           ? 'Release to cancel'
                           : voicePhase === 'finishing'
                             ? 'Sending…'
-                            : `Listening (${myLangOption.nativeName})`}
+                            : myLangOption?.nativeName
+                              ? `Listening (${myLangOption.nativeName})`
+                              : 'Listening…'}
                       </span>
                     </span>
                     <span className="font-mono tabular-nums text-[var(--app-text-muted)]">
@@ -2140,66 +2213,48 @@ export function ChatRoomView({
                   borderColor: 'var(--app-border)',
                   color: 'var(--app-text)',
                 }}
-                className="absolute bottom-14 left-0 z-50 w-60 overflow-hidden rounded-2xl border p-1.5 shadow-2xl"
+                className="absolute bottom-14 left-0 z-50 flex flex-col gap-1.5 overflow-hidden rounded-2xl border p-1.5 shadow-2xl"
               >
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    setMediaMenuOpen(false);
-                    setShowCameraModal(true);
-                  }}
-                  className="flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/[0.06]"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-300">
-                    <Camera className="h-4.5 w-4.5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-tight">Camera</span>
-                    <span className="mt-0.5 block text-[11px] text-[var(--app-text-muted)]">
-                      Take photo directly
-                    </span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMediaMenuOpen(false);
-                    fileInputRef.current?.click();
-                  }}
-                  className="mt-0.5 flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/[0.06]"
-                >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-300">
-                    <ImageIcon className="h-4.5 w-4.5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-tight">Gallery</span>
-                    <span className="mt-0.5 block text-[11px] text-[var(--app-text-muted)]">
-                      Upload photos
-                    </span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
+                  aria-label="Create list"
+                  title="List"
                   onClick={() => {
                     setMediaMenuOpen(false);
                     setShowChecklistModal(true);
                   }}
-                  className="mt-0.5 flex min-h-[48px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-black/5 dark:hover:bg-white/[0.06]"
+                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 transition-colors hover:bg-emerald-500/25 active:scale-95 dark:text-emerald-300"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-300">
-                    <ListChecks className="h-4.5 w-4.5" aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium leading-tight">List</span>
-                    <span className="mt-0.5 block text-[11px] text-[var(--app-text-muted)]">
-                      Shared checklist to tick items
-                    </span>
-                  </span>
+                  <ListChecks className="h-5 w-5" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label="Choose from gallery"
+                  title="Gallery"
+                  onClick={() => {
+                    setMediaMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 transition-colors hover:bg-sky-500/25 active:scale-95 dark:text-sky-300"
+                >
+                  <ImageIcon className="h-5 w-5" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-label="Take photo with camera"
+                  title="Camera"
+                  onClick={() => {
+                    setMediaMenuOpen(false);
+                    setShowCameraModal(true);
+                  }}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 transition-colors hover:bg-violet-500/25 active:scale-95 dark:text-violet-300"
+                >
+                  <Camera className="h-5 w-5" aria-hidden="true" />
                 </button>
               </div>
             )}
@@ -2225,7 +2280,9 @@ export function ChatRoomView({
             placeholder={
               needsLanguage
                 ? 'Choose your language above to chat…'
-                : `Write or send photos (${myLangOption.name})…`
+                : isSelf
+                  ? 'Write a note, or tap + for list & photos…'
+                  : `Write or send photos (${myLangOption?.name || 'English'})…`
             }
             style={{
               backgroundColor: 'var(--app-surface-2)',
@@ -2508,7 +2565,7 @@ export function ChatRoomView({
             <div className="mt-5 flex flex-col gap-2">
               {confirmAction === 'clear' ? (
                 <>
-                  {isConnected && (
+                  {!isSelf && isConnected && (
                     <button
                       type="button"
                       onClick={() => {

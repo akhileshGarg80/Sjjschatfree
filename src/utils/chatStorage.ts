@@ -6,6 +6,40 @@ const LANG_KEY = 'blinkqr_language_v1';
 const THREADS_KEY = 'blinkqr_threads_v1';
 const PEER_PREFIX = 'bqr-';
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
+export const SELF_CHAT_PEER_ID = 'bqr-self-notes';
+
+export function isSelfChat(peerId?: string | null): boolean {
+  return peerId === SELF_CHAT_PEER_ID;
+}
+
+export function createSelfThread(existing?: Partial<ChatThread>): ChatThread {
+  return {
+    peerId: SELF_CHAT_PEER_ID,
+    peerName: 'Self Chat (You)',
+    peerUsername: undefined,
+    peerLang: undefined,
+    messages: existing?.messages ?? [],
+    updatedAt: existing?.updatedAt ?? Date.now(),
+    unread: 0,
+  };
+}
+
+export function ensureSelfThreadInRecord(
+  threads: Record<string, ChatThread>
+): Record<string, ChatThread> {
+  const existing = threads[SELF_CHAT_PEER_ID];
+  if (
+    existing &&
+    existing.peerName === 'Self Chat (You)' &&
+    existing.unread === 0
+  ) {
+    return threads;
+  }
+  return {
+    ...threads,
+    [SELF_CHAT_PEER_ID]: createSelfThread(existing),
+  };
+}
 
 export function generatePeerId(guest = false): string {
   const length = guest ? 9 : 8;
@@ -195,9 +229,9 @@ function getThreadsStorageKey(username?: string | null): string {
 export function loadSavedThreads(username?: string | null): Record<string, ChatThread> {
   try {
     const raw = window.localStorage.getItem(getThreadsStorageKey(username));
-    if (!raw) return {};
+    if (!raw) return ensureSelfThreadInRecord({});
     const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object') return {};
+    if (!parsed || typeof parsed !== 'object') return ensureSelfThreadInRecord({});
     const now = Date.now();
     const normalized: Record<string, ChatThread> = {};
     for (const [peerId, thread] of Object.entries(parsed as Record<string, ChatThread>)) {
@@ -214,9 +248,9 @@ export function loadSavedThreads(username?: string | null): Record<string, ChatT
           })),
       };
     }
-    return normalized;
+    return ensureSelfThreadInRecord(normalized);
   } catch {
-    return {};
+    return ensureSelfThreadInRecord({});
   }
 }
 
@@ -337,6 +371,7 @@ export function saveDeleteProtection(enabled: boolean): void {
 }
 
 export function isRequestThread(thread: ChatThread): boolean {
+  if (isSelfChat(thread.peerId)) return false;
   const hasMyMessage = thread.messages.some(
     (m) => m.sender === 'me' && m.kind !== 'system'
   );

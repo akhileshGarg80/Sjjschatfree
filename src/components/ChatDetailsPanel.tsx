@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ChatThread, PeerConnectionState } from '../types';
-import { getAvatarGradient, getInitials } from '../utils/chatStorage';
+import { getAvatarGradient, getInitials, isSelfChat } from '../utils/chatStorage';
 import { getLanguageByCode } from '../utils/languages';
 import { LanguagePicker } from './LanguagePicker';
 
@@ -51,6 +51,7 @@ export function ChatDetailsPanel({
   const [showLangPicker, setShowLangPicker] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
 
+  const isSelf = isSelfChat(thread.peerId);
   const isConnected = connectionState === 'connected';
   const isConnecting = connectionState === 'connecting' || connectionState === 'idle';
   const myLangOption = getLanguageByCode(myLanguage);
@@ -143,16 +144,22 @@ export function ChatDetailsPanel({
           <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
             <span
               className={`rounded-full px-2.5 py-0.5 font-medium ${
-                isConnected
+                isSelf || isConnected
                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : isConnecting
                   ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                   : 'bg-zinc-500/15 text-[var(--app-text-muted)]'
               }`}
             >
-              {isConnected ? 'Connected P2P' : isConnecting ? 'Connecting…' : 'Offline · Relay ready'}
+              {isSelf
+                ? 'Personal space · Saved locally'
+                : isConnected
+                  ? 'Connected P2P'
+                  : isConnecting
+                    ? 'Connecting…'
+                    : 'Offline · Relay ready'}
             </span>
-            {peerLangOption && (
+            {!isSelf && peerLangOption && (
               <span
                 style={{ borderColor: 'var(--app-border)' }}
                 className="rounded-full border px-2.5 py-0.5 text-[var(--app-text-muted)]"
@@ -162,7 +169,7 @@ export function ChatDetailsPanel({
             )}
           </div>
 
-          {!isConnected && (
+          {!isSelf && !isConnected && (
             <button
               type="button"
               onClick={onReconnect}
@@ -179,91 +186,93 @@ export function ChatDetailsPanel({
         </div>
 
         {/* Preferences */}
-        <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
-            Conversation controls
-          </p>
+        {!isSelf && (
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--app-text-muted)]">
+              Conversation controls
+            </p>
 
-          <button
-            type="button"
-            onClick={() => void onToggleNotifications()}
-            style={{
-              backgroundColor: 'var(--app-surface-2)',
-              borderColor: 'var(--app-border)',
-            }}
-            className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition-colors hover:border-violet-400/40"
-          >
-            <span className="flex items-center gap-2.5 font-medium">
-              {notificationsOn ? (
-                <Bell className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-              ) : (
-                <BellOff className="h-4 w-4 text-[var(--app-text-muted)]" aria-hidden="true" />
-              )}
-              Notifications
-            </span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                notificationsOn
-                  ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-zinc-500/15 text-[var(--app-text-muted)]'
-              }`}
+            <button
+              type="button"
+              onClick={() => void onToggleNotifications()}
+              style={{
+                backgroundColor: 'var(--app-surface-2)',
+                borderColor: 'var(--app-border)',
+              }}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition-colors hover:border-violet-400/40"
             >
-              {notificationsOn ? 'On' : 'Off'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onToggleAutoSaveImages(!autoSaveImages)}
-            style={{
-              backgroundColor: 'var(--app-surface-2)',
-              borderColor: 'var(--app-border)',
-            }}
-            className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition-colors hover:border-violet-400/40"
-          >
-            <span className="flex min-w-0 items-center gap-2.5 font-medium">
-              <Download
-                className={`h-4 w-4 shrink-0 ${
-                  autoSaveImages ? 'text-violet-500 dark:text-violet-300' : 'text-[var(--app-text-muted)]'
+              <span className="flex items-center gap-2.5 font-medium">
+                {notificationsOn ? (
+                  <Bell className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+                ) : (
+                  <BellOff className="h-4 w-4 text-[var(--app-text-muted)]" aria-hidden="true" />
+                )}
+                Notifications
+              </span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  notificationsOn
+                    ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-zinc-500/15 text-[var(--app-text-muted)]'
                 }`}
-                aria-hidden="true"
-              />
-              <span className="truncate">Auto-save gallery photos</span>
-            </span>
-            <span
-              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                autoSaveImages
-                  ? 'bg-violet-500/20 text-violet-700 dark:text-violet-200'
-                  : 'bg-zinc-500/15 text-[var(--app-text-muted)]'
-              }`}
+              >
+                {notificationsOn ? 'On' : 'Off'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onToggleAutoSaveImages(!autoSaveImages)}
+              style={{
+                backgroundColor: 'var(--app-surface-2)',
+                borderColor: 'var(--app-border)',
+              }}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition-colors hover:border-violet-400/40"
             >
-              {autoSaveImages ? 'On' : 'Off'}
-            </span>
-          </button>
+              <span className="flex min-w-0 items-center gap-2.5 font-medium">
+                <Download
+                  className={`h-4 w-4 shrink-0 ${
+                    autoSaveImages ? 'text-violet-500 dark:text-violet-300' : 'text-[var(--app-text-muted)]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">Auto-save gallery photos</span>
+              </span>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  autoSaveImages
+                    ? 'bg-violet-500/20 text-violet-700 dark:text-violet-200'
+                    : 'bg-zinc-500/15 text-[var(--app-text-muted)]'
+                }`}
+              >
+                {autoSaveImages ? 'On' : 'Off'}
+              </span>
+            </button>
 
-          <p className="flex items-start gap-1.5 px-1 text-[11px] leading-snug text-[var(--app-text-muted)]">
-            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
-            Direct Camera photos never auto-save to gallery even when enabled.
-          </p>
+            <p className="flex items-start gap-1.5 px-1 text-[11px] leading-snug text-[var(--app-text-muted)]">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+              Direct Camera photos never auto-save to gallery even when enabled.
+            </p>
 
-          <button
-            type="button"
-            onClick={() => setShowLangPicker(true)}
-            style={{
-              backgroundColor: 'var(--app-surface-2)',
-              borderColor: 'var(--app-border)',
-            }}
-            className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition-colors hover:border-violet-400/40"
-          >
-            <span className="flex items-center gap-2.5 font-medium">
-              <Languages className="h-4 w-4 text-sky-500 dark:text-sky-400" aria-hidden="true" />
-              Reading language
-            </span>
-            <span className="truncate text-[11px] font-medium text-[var(--app-text-muted)]">
-              {myLangOption ? myLangOption.nativeName : 'Choose'}
-            </span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => setShowLangPicker(true)}
+              style={{
+                backgroundColor: 'var(--app-surface-2)',
+                borderColor: 'var(--app-border)',
+              }}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2.5 rounded-2xl border px-3.5 py-2.5 text-left text-xs transition-colors hover:border-violet-400/40"
+            >
+              <span className="flex items-center gap-2.5 font-medium">
+                <Languages className="h-4 w-4 text-sky-500 dark:text-sky-400" aria-hidden="true" />
+                Reading language
+              </span>
+              <span className="truncate text-[11px] font-medium text-[var(--app-text-muted)]">
+                {myLangOption ? myLangOption.nativeName : 'Choose'}
+              </span>
+            </button>
+          </div>
+        )}
 
         {/* Shared Media */}
         <div>
@@ -378,16 +387,18 @@ export function ChatDetailsPanel({
                 >
                   For me
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearMessages(true);
-                    setConfirmClear(false);
-                  }}
-                  className="min-h-[36px] flex-1 rounded-xl bg-rose-600 px-2.5 text-xs font-semibold text-white hover:bg-rose-500"
-                >
-                  For both
-                </button>
+                {!isSelf && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClearMessages(true);
+                      setConfirmClear(false);
+                    }}
+                    className="min-h-[36px] flex-1 rounded-xl bg-rose-600 px-2.5 text-xs font-semibold text-white hover:bg-rose-500"
+                  >
+                    For both
+                  </button>
+                )}
               </div>
               <button
                 type="button"

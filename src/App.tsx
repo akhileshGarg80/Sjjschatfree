@@ -38,9 +38,11 @@ import type {
 } from './types';
 import {
   clearUrlTarget,
+  createSelfThread,
   defaultPeerLabel,
   getAvatarGradient,
   getInitials,
+  isSelfChat,
   loadDeleteProtection,
   readInitialUrlTarget,
   saveDeleteProtection,
@@ -420,7 +422,12 @@ export default function App() {
   }, [connectToPeer, guestLocked, initialTarget, threads]);
 
   const sortedThreads = useMemo(
-    () => Object.values(threads).sort((a, b) => b.updatedAt - a.updatedAt),
+    () =>
+      Object.values(threads).sort((a, b) => {
+        if (isSelfChat(a.peerId)) return -1;
+        if (isSelfChat(b.peerId)) return 1;
+        return b.updatedAt - a.updatedAt;
+      }),
     [threads]
   );
 
@@ -524,17 +531,20 @@ export default function App() {
   );
 
   const activeThread = activePeerId
-    ? threads[activePeerId] ?? {
-        peerId: activePeerId,
-        peerName:
-          (initialTarget?.peerId === activePeerId && initialTarget.peerName) ||
-          defaultPeerLabel(activePeerId),
-        peerUsername:
-          initialTarget?.peerId === activePeerId ? initialTarget.peerUsername : undefined,
-        messages: [],
-        updatedAt: Date.now(),
-        unread: 0,
-      }
+    ? threads[activePeerId] ??
+      (isSelfChat(activePeerId)
+        ? createSelfThread()
+        : {
+            peerId: activePeerId,
+            peerName:
+              (initialTarget?.peerId === activePeerId && initialTarget.peerName) ||
+              defaultPeerLabel(activePeerId),
+            peerUsername:
+              initialTarget?.peerId === activePeerId ? initialTarget.peerUsername : undefined,
+            messages: [],
+            updatedAt: Date.now(),
+            unread: 0,
+          })
     : null;
 
   return (

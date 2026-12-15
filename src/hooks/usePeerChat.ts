@@ -16,9 +16,12 @@ import type {
 } from '../types';
 import {
   clearPersistedThreads,
+  createSelfThread,
   defaultPeerLabel,
+  ensureSelfThreadInRecord,
   generateMessageId,
   generatePeerId,
+  isSelfChat,
   loadDisplayName,
   loadOrCreateOwnPeerId,
   loadPreferredLanguage,
@@ -27,6 +30,7 @@ import {
   saveDisplayName,
   saveOwnPeerId,
   savePreferredLanguage,
+  SELF_CHAT_PEER_ID,
 } from '../utils/chatStorage';
 import { getLanguageByCode } from '../utils/languages';
 import { translateText } from '../utils/translator';
@@ -223,11 +227,13 @@ export function usePeerChat({
     data: Record<string, ChatThread>;
   }>(() => ({
     owner: activeOwnerKey,
-    data: currentUser
-      ? loadSavedThreads(currentUser.username)
-      : isInstalled
-        ? loadSavedThreads(null)
-        : {},
+    data: ensureSelfThreadInRecord(
+      currentUser
+        ? loadSavedThreads(currentUser.username)
+        : isInstalled
+          ? loadSavedThreads(null)
+          : {}
+    ),
   }));
   const threads = threadStore.data;
   const setThreads = useCallback(
@@ -357,11 +363,13 @@ export function usePeerChat({
         setTypingPeers({});
         setErrorHints({});
       }
-      const nextThreads = activeUsername
-        ? loadSavedThreads(activeUsername)
-        : isInstalledRef.current
-          ? loadSavedThreads(null)
-          : {};
+      const nextThreads = ensureSelfThreadInRecord(
+        activeUsername
+          ? loadSavedThreads(activeUsername)
+          : isInstalledRef.current
+            ? loadSavedThreads(null)
+            : {}
+      );
       setThreadStore({ owner: activeOwnerKey, data: nextThreads });
     }
     syncAllowedPeersToIdb(activeUsername);
@@ -2398,7 +2406,7 @@ export function usePeerChat({
 
   const connectToPeer = useCallback(
     (peerId: string, preferredName?: string, peerUsername?: string) => {
-      if (!peerId || peerId === ownPeerId) return;
+      if (!peerId || peerId === ownPeerId || isSelfChat(peerId)) return;
       ensureThread(peerId, preferredName, undefined, peerUsername);
       setErrorHints((prev) => {
         if (!prev[peerId]) return prev;
@@ -2743,7 +2751,8 @@ export function usePeerChat({
 
       const id = generateMessageId();
       const ts = Date.now();
-      const conn = connsRef.current.get(peerId);
+      const isSelf = isSelfChat(peerId);
+      const conn = isSelf ? undefined : connsRef.current.get(peerId);
       const isOpen = Boolean(conn && isConnHealthy(conn));
 
       const newMsg: ChatMessage = {
@@ -2751,20 +2760,24 @@ export function usePeerChat({
         sender: 'me',
         rawText,
         text: rawText,
-        translating: true,
+        translating: !isSelf,
         ts,
-        status: isOpen ? 'sent' : 'sending',
+        status: isSelf ? 'delivered' : isOpen ? 'sent' : 'sending',
       };
 
       setThreads((prev) => {
-        const existing = prev[peerId] ?? {
-          peerId,
-          peerName: defaultPeerLabel(peerId),
-          peerUsername: peerIdToUsername(peerId) || undefined,
-          messages: [],
-          updatedAt: ts,
-          unread: 0,
-        };
+        const existing =
+          prev[peerId] ??
+          (isSelf
+            ? createSelfThread()
+            : {
+                peerId,
+                peerName: defaultPeerLabel(peerId),
+                peerUsername: peerIdToUsername(peerId) || undefined,
+                messages: [],
+                updatedAt: ts,
+                unread: 0,
+              });
         return {
           ...prev,
           [peerId]: {
@@ -2774,6 +2787,8 @@ export function usePeerChat({
           },
         };
       });
+
+      if (isSelf) return;
 
       void runMessageTranslation(peerId, id, rawText, targetLang);
 
@@ -2852,7 +2867,8 @@ export function usePeerChat({
       const id = generateMessageId();
       const summary = formatChecklistSummaryText(cleanTitle || undefined, cleanItems);
       const targetLang = preferredLangRef.current || 'en';
-      const conn = connsRef.current.get(peerId);
+      const isSelf = isSelfChat(peerId);
+      const conn = isSelf ? undefined : connsRef.current.get(peerId);
       const isOpen = Boolean(conn && isConnHealthy(conn));
 
       const newMsg: ChatMessage = {
@@ -2864,18 +2880,22 @@ export function usePeerChat({
         listTitle: cleanTitle || undefined,
         listItems: cleanItems,
         ts,
-        status: isOpen ? 'sent' : 'sending',
+        status: isSelf ? 'delivered' : isOpen ? 'sent' : 'sending',
       };
 
       setThreads((prev) => {
-        const existing = prev[peerId] ?? {
-          peerId,
-          peerName: defaultPeerLabel(peerId),
-          peerUsername: peerIdToUsername(peerId) || undefined,
-          messages: [],
-          updatedAt: ts,
-          unread: 0,
-        };
+        const existing =
+          prev[peerId] ??
+          (isSelf
+            ? createSelfThread()
+            : {
+                peerId,
+                peerName: defaultPeerLabel(peerId),
+                peerUsername: peerIdToUsername(peerId) || undefined,
+                messages: [],
+                updatedAt: ts,
+                unread: 0,
+              });
         return {
           ...prev,
           [peerId]: {
@@ -2885,6 +2905,8 @@ export function usePeerChat({
           },
         };
       });
+
+      if (isSelf) return;
 
       const packet: WirePacket = {
         type: 'list',
@@ -2956,6 +2978,10 @@ export function usePeerChat({
     (peerId: string, messageId: string, itemId: string) => {
       const msg = threadsRef.current[peerId]?.messages.find((m) => m.id === messageId);
       if (!msg || msg.kind !== 'list' || !Array.isArray(msg.listItems)) return;
+      const isSelf = isSelfChat(peerId);
+      // In 1-on-1 chats, only the recipient can tick/untick a received list; sender views progress read-only.
+      // In Self Chat, the user can tick/untick freely.
+      if (!isSelf && msg.sender === 'me') return;
       const targetItem = msg.listItems.find((it) => it.id === itemId);
       if (!targetItem) return;
 
@@ -2963,6 +2989,7 @@ export function usePeerChat({
       const ts = Math.max(Date.now(), (targetItem.updatedAt ?? 0) + 1);
 
       applyChecklistToggle(peerId, messageId, itemId, nextChecked, ts);
+      if (isSelf) return;
 
       const packet: WirePacket = {
         type: 'list-toggle',
@@ -3075,14 +3102,18 @@ export function usePeerChat({
       const senderSnapshot = currentUserRef.current;
       const senderPeerIdSnapshot = ownPeerId;
       const senderLangSnapshot = preferredLangRef.current || undefined;
-      const targetUsernameSnapshot =
-        threadsRef.current[peerId]?.peerUsername || peerIdToUsername(peerId);
+      const isSelf = isSelfChat(peerId);
+      const targetUsernameSnapshot = isSelf
+        ? null
+        : threadsRef.current[peerId]?.peerUsername || peerIdToUsername(peerId);
       const canPersistSnapshot = canPersistRef.current;
       const policySnapshot = imagePrivacyRef.current;
 
-      const conn = connsRef.current.get(peerId);
-      if (!isConnHealthy(conn)) {
-        connectToPeer(peerId);
+      if (!isSelf) {
+        const conn = connsRef.current.get(peerId);
+        if (!isConnHealthy(conn)) {
+          connectToPeer(peerId);
+        }
       }
 
       // Parallelize decoding/compression (2 workers) while committing & writing to IndexedDB in order.
@@ -3123,7 +3154,7 @@ export function usePeerChat({
             });
           }
 
-          const activeConn = connsRef.current.get(peerId);
+          const activeConn = isSelf ? undefined : connsRef.current.get(peerId);
           const openNow = isConnHealthy(activeConn);
           const newMsg: ChatMessage = {
             id,
@@ -3139,23 +3170,27 @@ export function usePeerChat({
             imageHeight: prep.height,
             imageBytes: prep.blob.size,
             imageSource: source,
-            allowDownload: policySnapshot.allowDownload,
-            viewDurationSec: policySnapshot.viewDurationSec,
-            protectScreenshot: policySnapshot.protectScreenshot,
-            transferring: openNow,
+            allowDownload: isSelf ? true : policySnapshot.allowDownload,
+            viewDurationSec: isSelf ? 0 : policySnapshot.viewDurationSec,
+            protectScreenshot: isSelf ? false : policySnapshot.protectScreenshot,
+            transferring: isSelf ? false : openNow,
             ts,
-            status: openNow ? 'sent' : 'sending',
+            status: isSelf ? 'delivered' : openNow ? 'sent' : 'sending',
           };
 
           setThreads((prev) => {
-            const existing = prev[peerId] ?? {
-              peerId,
-              peerName: defaultPeerLabel(peerId),
-              peerUsername: peerIdToUsername(peerId) || undefined,
-              messages: [],
-              updatedAt: ts,
-              unread: 0,
-            };
+            const existing =
+              prev[peerId] ??
+              (isSelf
+                ? createSelfThread()
+                : {
+                    peerId,
+                    peerName: defaultPeerLabel(peerId),
+                    peerUsername: peerIdToUsername(peerId) || undefined,
+                    messages: [],
+                    updatedAt: ts,
+                    unread: 0,
+                  });
             return {
               ...prev,
               [peerId]: {
@@ -3165,6 +3200,8 @@ export function usePeerChat({
               },
             };
           });
+
+          if (isSelf) continue;
 
           // Always await writing image to both local IndexedDB mailbox and decentralized GunDB relay;
           // live WebRTC / Gun ack clears pending delivery once recipient receives it.
@@ -3464,6 +3501,7 @@ export function usePeerChat({
   );
 
   const sendTyping = useCallback((peerId: string, active: boolean) => {
+    if (isSelfChat(peerId)) return;
     const conn = connsRef.current.get(peerId);
     if (conn && isConnHealthy(conn)) {
       const packet: WirePacket = { type: 'typing', active };
@@ -3522,7 +3560,7 @@ export function usePeerChat({
     pendingQueueRef.current.delete(peerId);
     pendingImageQueueRef.current.delete(peerId);
 
-    if (forBoth) {
+    if (forBoth && !isSelfChat(peerId)) {
       const conn = connsRef.current.get(peerId);
       if (conn && isConnHealthy(conn)) {
         const packet: WirePacket = { type: 'clear' };
@@ -3532,6 +3570,11 @@ export function usePeerChat({
   }, [setThreads]);
 
   const deleteThread = useCallback((peerId: string) => {
+    if (isSelfChat(peerId)) {
+      // Self Chat stays permanently in the list; deleting only clears its messages if triggered.
+      clearMessages(peerId, false);
+      return;
+    }
     const existingThread = threadsRef.current[peerId];
     if (existingThread) {
       for (const m of existingThread.messages) {
@@ -3569,7 +3612,7 @@ export function usePeerChat({
       delete copy[peerId];
       return copy;
     });
-  }, [setThreads]);
+  }, [clearMessages, setThreads]);
 
   const clearAllThreads = useCallback(() => {
     connsRef.current.forEach((c) => c.close());
@@ -3577,18 +3620,21 @@ export function usePeerChat({
     pendingQueueRef.current.clear();
     pendingImageQueueRef.current.clear();
     pendingDialsRef.current.clear();
-    clearAllRuntimeMedia();
-    if (currentUserRef.current) {
-      void clearPersistedMediaForOwner(currentUserRef.current.username);
-      clearPersistedThreads(currentUserRef.current.username);
-    } else if (isInstalledRef.current) {
-      void clearAllPersistedMedia();
-      clearPersistedThreads(null);
+    for (const [pid, thread] of Object.entries(threadsRef.current)) {
+      if (isSelfChat(pid)) continue;
+      for (const m of thread.messages) {
+        if (m.kind === 'image') revokeRuntimeMedia(m.id);
+      }
+      if (canPersistRef.current) {
+        void deletePersistedMediaByPeer(pid);
+      }
     }
     setConnectionStates({});
     setTypingPeers({});
     setErrorHints({});
-    setThreads({});
+    setThreads((prev) => ({
+      [SELF_CHAT_PEER_ID]: createSelfThread(prev[SELF_CHAT_PEER_ID]),
+    }));
   }, [setThreads]);
 
   const setDisplayName = useCallback(
